@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Rotina FRR</title>
+<meta name="theme-color" content="#080808">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Rotina FRR">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* A semana é um arranjo de estúdio (pistas = dias, clipes = blocos, agulha = agora). Uma cor forte só: laranja FRR. */
+:root{color-scheme:dark;--bg:#080808;--surface:#121212;--line:#262626;--text:#f3f0ed;--muted:#97918c;--accent:#ff4300;
+  --com:#ff4300;--ser:#d9d2cb;--art:#8f2e10;--equ:#6d6762;--cas:#45403c;--reu:#1f1d1c;
+  --font:'Archivo',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--text);font:400 15px/1.5 var(--font);
+  padding:0 max(16px,env(safe-area-inset-right)) calc(56px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);max-width:960px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;
+  padding-top:env(safe-area-inset-top);border-bottom:1px solid var(--line)}
+.tabs button{text-align:center;padding:15px 8px 13px;font-weight:800;font-stretch:112%;color:var(--muted);border-bottom:3px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
+main{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:40px;padding-top:16px}
+.top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font:500 12px var(--mono);color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:10px}
+.hero{padding-top:28px}
+.hero small{font:500 13px var(--mono);color:var(--accent)}
+h1{font-size:clamp(34px,8.5vw,76px);font-stretch:118%;font-weight:900;line-height:.98;letter-spacing:-.02em;margin:10px 0;text-wrap:balance}
+.hero p{color:var(--muted);max-width:60ch}
+.meter{height:6px;background:var(--line);margin:20px 0 8px}
+.meter i{display:block;height:100%;background:var(--accent);width:0;transition:width .6s}
+.times{display:flex;justify-content:space-between;gap:8px;font:400 12px var(--mono);color:var(--muted)}
+h2{font-size:20px;font-stretch:112%;font-weight:800;margin-bottom:4px}
+.hint{color:var(--muted);font-size:13.5px;margin-bottom:14px}
+.ruler,.track{display:grid;grid-template-columns:42px 1fr;gap:8px;align-items:center}
+.scale{position:relative;height:18px;font:400 11px var(--mono);color:var(--muted)}
+.scale span{position:absolute;transform:translateX(-50%)}
+.scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+.track{margin-bottom:5px}
+.track>button{font:500 12px var(--mono);color:var(--muted);padding:12px 0}
+.track>button[aria-pressed="true"]{color:var(--accent)}
+.lane{position:relative;height:46px;background:var(--surface)}
+.clip{position:absolute;top:0;bottom:0;border-right:2px solid var(--bg);overflow:hidden;padding:5px 6px;font:600 11px/1.2 var(--font);transition:opacity .2s}
+.clip.com{background:var(--com);color:#0a0a0a}.clip.ser{background:var(--ser);color:#0a0a0a}.clip.art{background:var(--art)}
+.clip.equ{background:var(--equ)}.clip.cas{background:var(--cas)}.clip.reu{background:var(--reu);color:var(--muted)}
+.dim .clip:not(.hit){opacity:.14}
+.head{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:12px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;background:var(--c)}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+#done{font:500 13px var(--mono);color:var(--muted)}
+.cards{list-style:none;border-top:1px solid var(--line)}
+.cards li{display:grid;grid-template-columns:1fr 44px;border-bottom:1px solid var(--line)}
+.cards li.live{background:var(--surface);box-shadow:inset 3px 0 var(--accent)}
+.info{display:grid;grid-template-columns:104px 1fr;gap:12px;padding:14px 10px;width:100%}
+.info time{font:400 12.5px var(--mono);color:var(--muted)}
+.info b{display:block;font-weight:700}
+.info span span{display:block;color:var(--muted);font-size:13.5px}
+.check{display:grid;place-items:center}
+.check i{width:24px;height:24px;border:2px solid var(--equ);border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:900}
+.check[aria-pressed="true"] i{background:var(--accent);border-color:var(--accent);color:#0a0a0a}
+li.checked b{text-decoration:line-through;color:var(--muted)}
+.mix button{display:grid;grid-template-columns:minmax(0,210px) 1fr 52px;gap:12px;align-items:center;width:100%;padding:7px 4px;border-bottom:1px solid var(--line)}
+.mix button[aria-pressed="true"]{background:var(--surface)}
+.bar{height:10px;background:var(--surface)}
+.bar i{display:block;height:100%;background:var(--c)}
+.mix em{font:500 12.5px var(--mono);font-style:normal;text-align:right}
+@media(max-width:560px){
+  .clip{font-size:0;padding:0}
+  .info{grid-template-columns:1fr;gap:2px}
+  .mix button{grid-template-columns:minmax(0,1fr) 80px 46px;gap:8px;font-size:13.5px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="tabs" role="tablist" aria-label="De quem é a rotina">
+  <button type="button" role="tab" data-p="bellintane">Bellintane</button>
+  <button type="button" role="tab" data-p="ponce">Ponce</button>
+</nav>
+<main>
+  <div>
+    <div class="top"><span id="who"></span><span id="clock"></span></div>
+    <div class="hero" aria-live="polite">
+      <small id="kicker">Agora</small>
+      <h1 id="title">Rotina FRR</h1>
+      <p id="desc"></p>
+      <div class="meter"><i id="fill"></i></div>
+      <div class="times"><span id="left"></span><span id="after"></span></div>
+    </div>
+  </div>
+
+  <section>
+    <h2>A semana</h2>
+    <p class="hint">Cada faixa é um dia. Toque em um bloco para ver o dia dele.</p>
+    <div class="ruler"><span></span><div class="scale" id="scale"></div></div>
+    <div id="tracks"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section>
+    <div class="dayhead"><h2 id="dayName"></h2><span id="done"></span></div>
+    <p class="hint">Marque o círculo quando terminar o bloco. A marcação fica salva só neste aparelho e zera a cada semana.</p>
+    <ol class="cards" id="cards"></ol>
+  </section>
+
+  <section>
+    <h2 id="mixTitle"></h2>
+    <p class="hint">Toque em uma função para ver onde ela aparece na semana. Toque de novo para voltar.</p>
+    <div class="mix" id="mix"></div>
+  </section>
+</main>
+<script>
+function week(weekdays,saturday){
+  return weekdays.map(function(p){return [[780,840,p[0]],[840,p[1],p[2]],[p[1],1020,p[3]],[1020,1110,p[4]],[1110,1200,'reuniao']]}).concat([saturday]);
+}
+var PEOPLE={
+ bellintane:{
+  name:'Bellintane', key:'frr-rotina-bellintane',
+  legend:['Comunicação','Serviços','Artístico','Equipe','Casa','Reuniões'],
+  F:{
+   equipe:['Enzo e Gi','equ','Delegar as tarefas e conferir se estão sendo feitas'],
+   artistas:['Artistas internos','art','Acompanhamento diário dos artistas da casa'],
+   marca:['Marketing e branding','com','Divulgação e marca da FRR'],
+   conteudo:['Conteúdos e redes','com','Organizar, executar e delegar o que a FRR posta'],
+   entrega:['Entrega FRD','ser','Produzir o que vai ser entregue no Pacote FRD'],
+   comunidade:['Comunidade','com','Cuidar da comunidade da FRR'],
+   lanc:['Lançamentos da FRR','art','Imaginar, pensar e conduzir os lançamentos da casa'],
+   eventos:['Eventos','com','Idealizar e organizar os eventos'],
+   acomp:['Acompanhamentos FRD','ser','Acompanhar os clientes e lançamentos do FRD'],
+   engenharia:['Engenharia de lançamento','ser','Montar a engenharia dos lançamentos'],
+   casa:['Casa','cas','Compras, manutenção e serviços'],
+   agenda:['Agenda de sessões','ser','Acompanhar a agenda do estúdio'],
+   reuniao:['Reuniões e equipe','reu','Horário mais livre para reuniões e tarefas da equipe']
+  },
+  // cada dia útil: [bloco das 13h, minuto em que acaba o 2º bloco, 2º, 3º, 4º]
+  DAYS:week([['equipe',900,'artistas','marca','lanc'],['equipe',900,'artistas','conteudo','marca'],['equipe',900,'artistas','conteudo','entrega'],
+             ['equipe',900,'artistas','entrega','eventos'],['equipe',900,'artistas','comunidade','acomp']],
+            [[600,720,'conteudo'],[720,810,'marca'],[810,870,'engenharia'],[870,930,'casa'],[930,960,'agenda']])
+ },
+ ponce:{
+  name:'Ponce', key:'frr-rotina-ponce',
+  legend:['Comercial','Financeiro','Negócio e contratos','Projetos e pessoas','Sistemas e reserva','Reuniões'],
+  F:{
+   fin:['Financeiro do dia','ser','Caixa, vencimentos, pagamentos, recebimentos e cobrança'],
+   chamar:['Quem chamar hoje','com','Lista de prospecção do FRR Gestão'],
+   fecha:['Fechamento financeiro','ser','Categorias, planilhas, DRE, projeções e MEI'],
+   negocio:['Gestão do negócio','art','Processos, métricas e estratégia de crescimento'],
+   comercial:['Comercial','com','Prospecção, negociação, orçamentos, fechamento e clientes próximos'],
+   contratos:['Contratos','art','Preparação e acompanhamento com o advogado Jader'],
+   projetos:['Projetos','equ','Ideias e aprovações do FRD, orçamento e patrocínios de eventos'],
+   pessoas:['Pessoas e operação','equ','Alinhamento com o Bellintane, equipe, agenda e casa'],
+   sistemas:['Sistemas','cas','Testes e pedidos de melhoria'],
+   reserva:['Reserva','cas','Imprevistos e apoio ao Bellintane'],
+   reuniao:['Reunião ou pendências','reu','Sem reunião, usar para retornos a clientes e atrasos']
+  },
+  DAYS:week([['fin',870,'chamar','fecha','contratos'],['fin',870,'chamar','negocio','comercial'],['fin',870,'chamar','comercial','comercial'],
+             ['fin',870,'chamar','comercial','projetos'],['fin',870,'chamar','comercial','pessoas']],
+            [[600,720,'negocio'],[720,840,'sistemas'],[840,960,'reserva']])
+ }
+};
+var SHORT=['SEG','TER','QUA','QUI','SEX','SÁB'], NAMES=['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+var COLORS=['com','ser','art','equ','cas','reu'];
+var START=600, END=1200, TAB='frr-rotina-aba';
+var $=function(id){return document.getElementById(id)};
+function el(tag,text,cls){var e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function color(c){return c==='reu'?'#2f2c2a':'var(--'+c+')'}
+function pct(m){return (m-START)/(END-START)*100}
+function hm(m){var h=Math.floor(m/60),r=m%60;return h+'h'+(r?(r<10?'0':'')+r:'')}
+function dur(m){var h=Math.floor(m/60),r=m%60;return h?(h+'h'+(r?(r<10?'0':'')+r:'')):r+' min'}
+function now(){var d=new Date();return {date:d,day:d.getDay()-1,min:d.getHours()*60+d.getMinutes()}}
+function weekId(){var d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+function read(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function write(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+
+var who, P, F, DAYS, focus=null, day=Math.max(0,now().day);
+
+// lidas a cada uso: o app pode ficar aberto de uma semana para a outra
+function getChecks(){
+  try{var s=JSON.parse(read(P.key));if(s&&s.week===weekId())return s.checks||{}}catch(e){}
+  return {};
+}
+
+function renderHero(){
+  var n=now(), blocks=DAYS[n.day]||[], cur=null, next=null;
+  blocks.forEach(function(b){if(n.min>=b[0]&&n.min<b[1])cur=b;else if(!next&&b[0]>n.min)next=b});
+  var b=cur||next;
+  $('clock').textContent=n.date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'})+' · '+hm(n.min);
+  $('kicker').textContent=cur?'Agora, '+hm(cur[0])+' às '+hm(cur[1]):next?'A seguir, às '+hm(next[0]):'Fora do expediente';
+  $('title').textContent=b?F[b[2]][0]:'Descanso';
+  $('desc').textContent=b?F[b[2]][2]:(n.day>=0&&n.day<5?'A rotina volta amanhã, às '+(n.day===4?'10h.':'13h.'):'A rotina volta na segunda, às 13h.');
+  $('fill').style.width=cur?((n.min-cur[0])/(cur[1]-cur[0])*100)+'%':'0';
+  $('left').textContent=cur?'faltam '+dur(cur[1]-n.min):next?'começa em '+dur(next[0]-n.min):'';
+  var following=cur?blocks.filter(function(x){return x[0]>=cur[1]})[0]:null;
+  $('after').textContent=following?'depois: '+F[following[2]][0]:'';
+}
+
+function renderTracks(){
+  var n=now(), box=$('tracks');box.textContent='';box.className=focus?'dim':'';
+  DAYS.forEach(function(blocks,i){
+    var row=el('div',null,'track'), label=el('button',SHORT[i]), lane=el('div',null,'lane');
+    label.type='button';label.setAttribute('aria-pressed',i===day);label.onclick=function(){day=i;render()};
+    blocks.forEach(function(b){
+      var f=F[b[2]], c=el('button',f[0],'clip '+f[1]+(focus===b[2]?' hit':''));
+      c.type='button';c.style.left=pct(b[0])+'%';c.style.width=(pct(b[1])-pct(b[0]))+'%';
+      c.title=f[0]+' · '+hm(b[0])+' às '+hm(b[1]);c.setAttribute('aria-label',NAMES[i]+': '+c.title);
+      c.onclick=function(){day=i;render()};
+      lane.append(c);
+    });
+    if(i===n.day&&n.min>=START&&n.min<=END){var h=el('div',null,'head');h.style.left=pct(n.min)+'%';lane.append(h)}
+    row.append(label,lane);box.append(row);
+  });
+}
+
+function renderCards(){
+  var n=now(), list=$('cards'), checks=getChecks(), count=0;list.textContent='';
+  DAYS[day].forEach(function(b){
+    var f=F[b[2]], id=day+'-'+b[0], on=!!checks[id];if(on)count++;
+    var li=el('li'), info=el('div',null,'info'), text=el('span'), check=el('button',null,'check');
+    li.className=(on?'checked ':'')+(day===n.day&&n.min>=b[0]&&n.min<b[1]?'live':'');
+    text.append(el('b',f[0]),el('span',f[2]));
+    info.append(el('time',hm(b[0])+' às '+hm(b[1])),text);
+    check.type='button';check.id='c'+id;check.setAttribute('aria-pressed',on);check.setAttribute('aria-label','Marcar '+f[0]+' como feito');
+    check.append(el('i',on?'✓':''));
+    check.onclick=function(){
+      var c=getChecks();if(c[id])delete c[id];else c[id]=1;
+      write(P.key,JSON.stringify({week:weekId(),checks:c}));renderCards();$('c'+id).focus();
+    };
+    li.append(info,check);list.append(li);
+  });
+  $('dayName').textContent=NAMES[day]+(day===n.day?', hoje':'');
+  $('done').textContent=count+' de '+DAYS[day].length+' feitos';
+}
+
+function renderMix(){
+  var sum={};DAYS.forEach(function(d){d.forEach(function(b){sum[b[2]]=(sum[b[2]]||0)+b[1]-b[0]})});
+  var keys=Object.keys(sum).sort(function(a,b){return sum[b]-sum[a]}), max=sum[keys[0]], box=$('mix');box.textContent='';
+  var total=keys.reduce(function(t,k){return t+sum[k]},0);
+  $('mixTitle').textContent='Onde vão as '+dur(total).replace(/h$/,' horas');
+  keys.forEach(function(k){
+    var row=el('button'), bar=el('span',null,'bar'), i=el('i');row.type='button';row.id='m'+k;row.setAttribute('aria-pressed',focus===k);
+    i.style.width=(sum[k]/max*100)+'%';i.style.setProperty('--c',color(F[k][1]));bar.append(i);
+    row.append(el('span',F[k][0]),bar,el('em',dur(sum[k])));
+    row.onclick=function(){
+      focus=focus===k?null:k;renderTracks();renderMix();
+      if(focus)$('tracks').scrollIntoView({behavior:'smooth',block:'center'});else $('m'+k).focus();
+    };
+    box.append(row);
+  });
+}
+
+function render(){renderHero();renderTracks();renderCards()}
+
+function show(id){
+  who=PEOPLE[id]?id:'bellintane';P=PEOPLE[who];F=P.F;DAYS=P.DAYS;focus=null;
+  [].forEach.call(document.querySelectorAll('[role=tab]'),function(t){t.setAttribute('aria-selected',t.dataset.p===who)});
+  $('who').textContent='FRONTROW Records · '+P.name;
+  var box=$('legend');box.textContent='';
+  P.legend.forEach(function(name,i){var s=el('span',name);s.style.setProperty('--c',color(COLORS[i]));box.append(s)});
+  render();renderMix();
+}
+
+[10,12,14,16,18,20].forEach(function(h){var s=el('span',h+'h');s.style.left=pct(h*60)+'%';$('scale').append(s)});
+[].forEach.call(document.querySelectorAll('[role=tab]'),function(t){
+  t.onclick=function(){write(TAB,t.dataset.p);history.replaceState(null,'','#'+t.dataset.p);show(t.dataset.p);window.scrollTo(0,0)};
+});
+// um link com #ponce ou #bellintane abre direto na aba; sem isso vale a última escolhida no aparelho
+var wanted=location.hash.slice(1);
+if(PEOPLE[wanted])write(TAB,wanted);
+show(PEOPLE[wanted]?wanted:read(TAB));
+setInterval(render,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)render()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
