@@ -72,7 +72,7 @@ h2{font-size:19px;font-stretch:112%;font-weight:800}
 .cards{list-style:none;display:flex;flex-direction:column;gap:8px}
 .cards li{position:relative;display:grid;grid-template-columns:46px 1fr 48px;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 4px 12px 14px;overflow:hidden;transition:opacity .25s}
 .cards li::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
-.cards li.past>time,.cards li.past>div{opacity:.55}
+.cards li.past>time,.cards li.past>div:not(.note){opacity:.55}
 .cards li.live{border-color:var(--accent);background:linear-gradient(90deg,#ff43001f var(--p),transparent var(--p)),var(--surface)}
 .cards time{font:500 12px/1.5 var(--mono)}
 .cards time span{display:block;font-weight:400;color:var(--muted)}
@@ -85,6 +85,23 @@ h2{font-size:19px;font-stretch:112%;font-weight:800}
 @keyframes pop{40%{transform:scale(1.28)}}
 li.checked b{text-decoration:line-through;color:var(--muted)}
 .hint{color:var(--muted);font-size:12.5px;margin-top:14px;text-align:center}
+.note{grid-column:1/-1;padding:2px 10px 2px 0}
+.note.fresh{animation:up .3s var(--ease) both}
+.note label{display:block;font:500 11px var(--mono);color:var(--accent);letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px}
+.note textarea{display:block;width:100%;min-height:68px;resize:vertical;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:400 16px/1.45 var(--font)}
+.note textarea::placeholder{color:var(--muted)}
+.note textarea:focus{outline:none;border-color:var(--accent)}
+.note small{display:block;font:400 11px var(--mono);color:var(--muted);margin-top:5px;min-height:1.2em}
+.histhead{margin-top:34px}
+.histhead p{color:var(--muted);font-size:12.5px;margin-top:3px}
+.hist h3{font:500 11.5px var(--mono);color:var(--accent);letter-spacing:.05em;text-transform:uppercase;margin:20px 0 8px}
+.hist ol{list-style:none;display:flex;flex-direction:column;gap:8px}
+.hist li{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px 12px 18px;overflow:hidden}
+.hist li::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.hist time{font:500 11.5px var(--mono);color:var(--muted)}
+.hist b{display:block;font-weight:700;margin-top:2px}
+.hist li p{color:var(--ser);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;margin-top:4px}
+.hist .empty{color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:16px;padding:14px;margin-top:14px}
 
 .grid{display:grid;grid-template-columns:30px repeat(6,1fr);gap:5px;margin-top:14px}
 .colhead{text-align:center;font:500 11.5px var(--mono);color:var(--muted);padding-bottom:6px}
@@ -178,7 +195,11 @@ nav button[aria-current="page"]{color:var(--accent)}
       <div class="dayhead"><h2 id="dayName"></h2><span id="done"></span></div>
       <div class="segs" id="segs"></div>
       <ol class="cards" id="cards"></ol>
-      <p class="hint">A marcação fica salva só neste aparelho e zera a cada semana.</p>
+      <p class="hint">Marque quando terminar e escreva o que foi feito. Fica salvo só neste aparelho: a marcação zera a cada semana e as anotações vão para o histórico.</p>
+    </section>
+    <section>
+      <div class="histhead"><h2>Histórico</h2><p>O que foi feito nesta semana e nas 3 anteriores. Anotações mais antigas são apagadas sozinhas.</p></div>
+      <div class="hist" id="hist"></div>
     </section>
   </div>
 
@@ -276,6 +297,41 @@ function getChecks(){
   return {};
 }
 
+// anotações: "semana|dia-minuto" -> texto, guardadas por pessoa; somem depois de 3 semanas
+function monday(w){var p=w.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function getNotes(){
+  var n={};try{n=JSON.parse(read(P.key+'-notas'))||{}}catch(e){}
+  var lim=monday(weekId()),ch=false;lim.setDate(lim.getDate()-21);
+  Object.keys(n).forEach(function(k){if(monday(k.split('|')[0])<lim){delete n[k];ch=true}});
+  if(ch)write(P.key+'-notas',JSON.stringify(n));
+  return n;
+}
+function setNote(id,text){
+  var n=getNotes(),k=weekId()+'|'+id;if(text.trim())n[k]=text;else delete n[k];
+  write(P.key+'-notas',JSON.stringify(n));
+}
+function renderHistory(){
+  var notes=getNotes(), box=$('hist'), weeks={}, cur=weekId();box.textContent='';
+  Object.keys(notes).forEach(function(k){var w=k.split('|')[0];(weeks[w]=weeks[w]||[]).push(k)});
+  var ws=Object.keys(weeks).sort(function(a,b){return monday(b)-monday(a)});
+  if(!ws.length){box.append(el('p','Nenhuma anotação ainda. Elas aparecem aqui quando você marca um bloco como feito e escreve o que foi feito.','empty'));return}
+  ws.forEach(function(w){
+    var m=monday(w), ol=el('ol');
+    box.append(el('h3',w===cur?'Esta semana':'Semana de '+m.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})));
+    weeks[w].map(function(k){var p=k.split('|')[1].split('-');return {k:k,d:+p[0],s:+p[1]}})
+      .sort(function(a,b){return b.d-a.d||b.s-a.s})
+      .forEach(function(x){
+        var b=DAYS[x.d]&&DAYS[x.d].filter(function(y){return y[0]===x.s})[0], dt=new Date(m), li=el('li');
+        dt.setDate(m.getDate()+x.d);
+        if(b)tint(li,F[b[2]][1]);
+        li.append(el('time',SHORT[x.d]+', '+dt.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+(b?' · '+hm(b[0])+' às '+hm(b[1]):'')),
+          el('b',b?F[b[2]][0]:'Bloco'),el('p',notes[x.k]));
+        ol.append(li);
+      });
+    box.append(ol);
+  });
+}
+
 function renderNow(){
   var n=now(), blocks=DAYS[n.day]||[], cur=null, next=null;
   blocks.forEach(function(b){if(n.min>=b[0]&&n.min<b[1])cur=b;else if(!next&&b[0]>n.min)next=b});
@@ -294,7 +350,7 @@ function renderNow(){
 }
 
 function renderDay(popped){
-  var n=now(), checks=getChecks(), list=$('cards'), segs=$('segs'), count=0;
+  var n=now(), checks=getChecks(), notes=getNotes(), list=$('cards'), segs=$('segs'), count=0;
   list.textContent='';segs.textContent='';
   var tabs=$('days');tabs.textContent='';
   SHORT.forEach(function(s,i){
@@ -312,12 +368,21 @@ function renderDay(popped){
     check.type='button';check.id='c'+id;check.setAttribute('aria-pressed',on);check.setAttribute('aria-label','Marcar '+f[0]+' como feito');
     check.append(el('i',on?'✓':''));
     check.onclick=function(){
-      var c=getChecks();if(c[id])delete c[id];else c[id]=1;
+      var c=getChecks(),was=!!c[id];if(was)delete c[id];else c[id]=1;
       write(P.key,JSON.stringify({week:weekId(),checks:c}));
       if(navigator.vibrate)navigator.vibrate(12);
-      renderDay(id);$('c'+id).focus({preventScroll:true});
+      renderDay(id);var t=$('n'+id);
+      if(!was&&t)t.focus({preventScroll:true});else $('c'+id).focus({preventScroll:true});
     };
-    li.append(time,text,check);list.append(li);
+    li.append(time,text,check);
+    if(on){
+      var box=el('div',null,'note'+(popped===id?' fresh':'')), lab=el('label','O que foi feito'), ta=el('textarea'), ok=el('small');
+      ta.id='n'+id;lab.htmlFor=ta.id;ta.rows=2;ta.placeholder='Escreva o que foi feito neste bloco…';
+      ta.value=notes[weekId()+'|'+id]||'';ok.textContent=ta.value.trim()?'Salvo neste aparelho':'';
+      ta.oninput=function(){setNote(id,ta.value);renderHistory();ok.textContent=ta.value.trim()?'Salvo neste aparelho':''};
+      box.append(lab,ta,ok);li.append(box);
+    }
+    list.append(li);
   });
   DAYS[day].forEach(function(b,i){segs.append(el('i',null,i<count?'f':''))});
   $('dayName').textContent=NAMES[day]+(day===n.day?', hoje':'');
@@ -381,7 +446,9 @@ function renderHours(){
   });
 }
 
-function render(){renderNow();if(view==='hoje')renderDay();if(view==='semana')renderWeek()}
+// enquanto escreve uma anotação, a lista não é redesenhada (para não perder o cursor)
+function typing(){var a=document.activeElement;return a&&a.tagName==='TEXTAREA'}
+function render(){renderNow();if(view==='hoje'&&!typing()){renderDay();renderHistory()}if(view==='semana')renderWeek()}
 
 function animate(){
   var v=$('v-'+view);v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');

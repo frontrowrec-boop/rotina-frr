@@ -1,5 +1,5 @@
 // Rede primeiro (mudanças chegam sozinhas); sem internet, usa a cópia guardada.
-var CACHE = 'rotina-frr-v1';
+var CACHE = 'rotina-frr-v2';
 var FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
